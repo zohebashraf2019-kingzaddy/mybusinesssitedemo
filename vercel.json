@@ -1,11 +1,34 @@
 {
   "cleanUrls": true,
   "functions": {
-    "api/submit.js": { "maxDuration": 60 },
-    "api/note.js": { "maxDuration": 15 },
-    "api/upload.js": { "maxDuration": 30 }
+    "api/submit.js": {
+      "maxDuration": 60
+    },
+    "api/note.js": {
+      "maxDuration": 15
+    },
+    "api/upload.js": {
+      "maxDuration": 30
+    }
   },
   "headers": [
-    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }] }
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
+      "source": "/media/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400"
+        }
+      ]
+    }
   ]
 }

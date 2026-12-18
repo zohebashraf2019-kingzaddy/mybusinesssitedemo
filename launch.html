@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Meet Nexora: your free website demo in 24–48 hours | Nexora Digital</title>
+  <meta name="description" content="Watch how it works in 60 seconds. Answer a few questions (or just talk), drop in your logo and photos, and Nexora Digital builds your free custom website demo in 24–48 hours." />
+  <meta name="theme-color" content="#080D1A" />
+  <meta property="og:type" content="video.other" />
+  <meta property="og:title" content="Meet Nexora: your free website demo in 24–48 hours" />
+  <meta property="og:description" content="Watch the 60-second demo, then start yours. Free, about 10 minutes, no obligation." />
+  <meta property="og:url" content="https://mybusinesssitedemo.vercel.app/launch" />
+  <meta property="og:image" content="https://mybusinesssitedemo.vercel.app/media/nexora-launch-poster.jpg" />
+  <meta property="og:video" content="https://mybusinesssitedemo.vercel.app/media/nexora-launch.mp4" />
+  <meta property="og:video:type" content="video/mp4" />
+  <meta property="og:video:width" content="1080" />
+  <meta property="og:video:height" content="1920" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="https://www.nexoradigital.live/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/base.css" />
+  <style>
+    body { min-height: 100vh; min-height: 100svh; }
+    .wrap { position: relative; z-index: 2; min-height: 100svh; display: grid; grid-template-columns: 1fr auto; gap: clamp(30px, 6vw, 90px); align-items: center; max-width: 1180px; margin: 0 auto; padding: 100px clamp(18px, 5vw, 50px) 50px; }
+    .copy h1 { font-size: clamp(40px, 6vw, 78px); letter-spacing: -0.05em; line-height: 1; margin: 0 0 20px; }
+    .copy p { color: var(--muted); font-size: 18px; max-width: 470px; margin: 0 0 26px; }
+    .eyebrow { display: inline-flex; gap: 10px; align-items: center; color: var(--coral); font-weight: 800; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 18px; }
+    .eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--coral); }
+    .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
+    .facts { display: flex; gap: 22px; margin-top: 30px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+    .facts b { display: block; color: #fff; font-size: 22px; letter-spacing: -.02em; }
+    .player { position: relative; width: min(400px, 88vw); aspect-ratio: 9 / 16; border-radius: 34px; overflow: hidden; background: #000; border: 1px solid var(--line-2); box-shadow: 0 50px 120px -30px rgba(0,0,0,.9), 0 0 120px -40px rgba(155,92,255,.6); }
+    .player video { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .sound { position: absolute; left: 50%; bottom: 22px; translate: -50% 0; display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 999px; border: 0; cursor: pointer; background: rgba(255,255,255,.92); color: #0d1222; font-weight: 800; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); transition: opacity .3s; }
+    .sound.hide { opacity: 0; pointer-events: none; }
+    .share { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 14px; margin-top: 18px; padding: 0; }
+    .share:hover { color: var(--coral); }
+    @media (max-width: 860px) {
+      .wrap { grid-template-columns: 1fr; text-align: center; padding-top: 84px; }
+      .player { margin: 0 auto; grid-row: 1; }
+      .copy p { margin-left: auto; margin-right: auto; }
+      .ctas, .facts { justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="aurora" style="position:fixed;opacity:.5"><span class="a1"></span><span class="a2"></span><span class="a4"></span></div>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="Nexora Digital">
+      <img src="https://www.nexoradigital.live/logo.png" alt="" onerror="this.remove()" />
+      <span>Nexora<span class="dot">.</span></span>
+    </a>
+    <a class="btn" href="/start">Start my free demo</a>
+  </header>
+
+  <main class="wrap">
+    <div class="copy">
+      <div class="eyebrow"><i></i>60-second demo</div>
+      <h1>Meet <span class="serif coral">Nexora.</span><br />Your website starts here.</h1>
+      <p>Answer a few easy questions, or just talk. Drop in your logo, photos and socials from your phone. Nexora Digital builds your free custom demo in 24–48 hours.</p>
+      <div class="ctas">
+        <a class="btn" href="/start">Start my free demo
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn ghost" href="https://cal.com/nexora-digital-fc5udn/15min" target="_blank" rel="noopener">Book a 15-min call</a>
+      </div>
+      <div class="facts"><div><b>10 min</b>to tell us everything</div><div><b>24–48h</b>demo turnaround</div><div><b>$0</b>for your demo</div></div>
+      <button class="share" id="share" type="button">Share this video</button>
+    </div>
+    <div class="player">
+      <video id="v" src="/media/nexora-launch.mp4" poster="/media/nexora-launch-poster.jpg" autoplay muted loop playsinline preload="auto"></video>
+      <button class="sound" id="sound" type="button">🔊 Tap for sound</button>
+    </div>
+  </main>
+
+  <script>
+    const v = document.getElementById("v"), s = document.getElementById("sound");
+    s.addEventListener("click", () => { v.muted = false; v.currentTime = 0; v.play(); s.classList.add("hide"); });
+    v.addEventListener("click", () => { if (v.muted) s.click(); else v.paused ? v.play() : v.pause(); });
+    document.getElementById("share").addEventListener("click", async () => {
+      const data = { title: "Meet Nexora", text: "Get a free custom website demo in 24–48 hours:", url: location.origin + "/launch" };
+      try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(data.url); document.getElementById("share").textContent = "Link copied ✓"; } } catch {}
+    });
+  </script>
+</body>
+</html>

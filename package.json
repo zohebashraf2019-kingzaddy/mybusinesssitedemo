@@ -1,0 +1,15 @@
+{
+  "name": "mybusinesssitedemo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hey I am Nexora — AI intake for Nexora Digital client demos",
+  "type": "module",
+  "scripts": {
+    "dev": "DEV_OUTBOX=1 node scripts/dev-server.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@vercel/blob": "^0.27.3",
+    "nodemailer": "^6.9.16"
+  }
+}

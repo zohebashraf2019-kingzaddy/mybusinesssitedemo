@@ -27,6 +27,7 @@
   const first = (s) => String(s || "").trim().split(/\s+/)[0] || "";
   const filled = (v) => (Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== "");
   const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const UP = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="32" height="32" rx="8"/><path d="M24 31V18M18 23l6-6 6 6"/></svg>';
 
   /* ---------------- State ---------------- */
@@ -260,7 +261,8 @@
       stream.append(t); scrollDown();
       await sleep(fast ? 250 : Math.min(1300, 420 + line.length * 9));
       t.remove();
-      aiBubble(line);
+      const m = aiBubble(line);
+      if (Voice.on) await Voice.speak(line, m);
     }
   }
 
@@ -275,7 +277,8 @@
   }
   const sendBtn = (onclick) => el("button", { class: "send", type: "button", "aria-label": "Send", html: ARROW, onclick });
 
-  function renderComposer(step) {
+  function renderComposer(step) { renderComposerBase(step); Voice.attach(step); }
+  function renderComposerBase(step) {
     composer.innerHTML = "";
     const a = S.a;
     const err = el("p", { class: "err", role: "alert" });
@@ -555,6 +558,7 @@
 
   async function answer(step, value, displayText, thumbs) {
     if (busy) return;
+    Voice.stopListening();
     setBusy(true);
     composer.innerHTML = "";
     userBubble(displayText, step.id, thumbs || []);
@@ -606,6 +610,7 @@
     const i = STEPS.findIndex((s) => s.id === id);
     if (i < 0) return;
     editing = id;
+    Voice.stopListening();
     composer.innerHTML = "";
     S.idx = i;
     await say(`Sure, let's update that. ${STEPS[i].ask(S.a, S) instanceof Array ? STEPS[i].ask(S.a, S).slice(-1)[0] : STEPS[i].ask(S.a, S)}`, { fast: true });
@@ -659,7 +664,7 @@
     const groups = {};
     let count = 0;
     for (const s of visible()) {
-      if (!s.group || !S.done[s.id] || !s.note) continue;
+      if (!s.group || !S.done[s.id] || !s.note || !hasContent(s.id)) continue;
       const n = s.note(S.a, S);
       if (n) { (groups[s.group] ||= []).push({ t: n }); count++; }
       if (S.aiNotes[s.id]) { (groups[s.group] ||= []).push({ t: S.aiNotes[s.id], ai: true }); }
@@ -793,12 +798,299 @@
 
   if ("ResizeObserver" in window) new ResizeObserver(() => scrollDown()).observe(composer);
 
+  /* ---------------- Voice mode: Nexora talks + listens, step by step ----------------
+     Uses the browser's built-in speech (no API key):
+     - speechSynthesis reads every Nexora message out loud
+     - SpeechRecognition (Chrome, Edge, Safari) turns the client's voice into answers
+     Works per question type: text, long answers, chips, forms, colors, uploads. */
+  const Voice = (() => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const synth = window.speechSynthesis;
+    const supported = { tts: !!synth, stt: !!SR };
+    const V = { on: false, supported, listening: false };
+    let rec = null, step = null, voice = null, gen = 0, silenceT = null, buffer = "", noSpeech = 0;
+    let lastSpoken = "";
+
+    /* ---------- speaking ---------- */
+    const pickVoice = () => {
+      const vs = synth ? synth.getVoices() : [];
+      const prefs = [/Samantha/i, /Google US English/i, /Aria.*Natural|Jenny.*Natural|Ava.*Natural/i, /Microsoft (Aria|Jenny|Ava)/i, /Ava|Allison|Zira|Karen|Serena/i];
+      for (const re of prefs) { const v = vs.find((x) => re.test(x.name) && /^en/i.test(x.lang)); if (v) return v; }
+      return vs.find((x) => /^en-US/i.test(x.lang)) || vs.find((x) => /^en/i.test(x.lang)) || null;
+    };
+    if (synth) { voice = pickVoice(); synth.onvoiceschanged = () => (voice = pickVoice()); }
+    const clean = (t) => String(t)
+      .replace(/\*\*?/g, "").replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "")
+      .replace(/(\d)\s*[–-]\s*(\d)/g, "$1 to $2").replace(/\s·\s/g, ", ").replace(/\be\.g\./gi, "for example")
+      .replace(/https?:\/\/\S+/g, "the link").replace(/[()]/g, "").replace(/\s+/g, " ").trim();
+
+    V.speak = (text, msgEl) => new Promise((resolve) => {
+      if (!synth || !V.on) return resolve();
+      const said = clean(text); if (!said) return resolve();
+      lastSpoken = said;
+      stopRec();
+      const u = new SpeechSynthesisUtterance(said);
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang || "en-US"; u.rate = 1.04; u.pitch = 1.05;
+      const orb = msgEl?.querySelector(".orb");
+      orb?.classList.add("speaking"); $("#notesOrb")?.classList.add("speaking");
+      let done = false;
+      const finish = () => { if (done) return; done = true; orb?.classList.remove("speaking"); $("#notesOrb")?.classList.remove("speaking"); resolve(); };
+      u.onend = finish; u.onerror = finish;
+      setTimeout(finish, 2500 + said.length * 90); // never hang if the browser drops the event
+      synth.speak(u);
+    });
+    V.shush = () => { try { synth?.cancel(); } catch {} };
+
+    /* ---------- on / off ---------- */
+    V.enable = async (on) => {
+      V.on = on;
+      try { localStorage.setItem("nexora-voice", on ? "1" : "0"); } catch {}
+      document.body.classList.toggle("voice-on", on);
+      const tog = $("#voiceToggle");
+      if (tog) { tog.setAttribute("aria-pressed", String(on)); tog.querySelector("b").textContent = on ? "On" : "Off"; }
+      document.querySelector(".voice-cta")?.remove();
+      if (!on) { V.shush(); stopRec(); renderBar(); return; }
+      if (synth) { const warm = new SpeechSynthesisUtterance(" "); warm.volume = 0; synth.speak(warm); } // unlock audio on iOS
+      renderBar();
+      if (!busy && step) {
+        const q = step.ask(S.a, S);
+        await V.speak(`Voice mode is on. I'll read each question and listen for your answer. ${Array.isArray(q) ? q[q.length - 1] : q}`);
+        listen();
+      }
+    };
+
+    /* ---------- composer bar ---------- */
+    function renderBar() {
+      composer.querySelector(".vbar")?.remove();
+      if (!V.on || !step) return;
+      const bar = el("div", { class: "vbar" });
+      const mic = supported.stt ? el("button", { class: "mic" + (V.listening ? " live" : ""), type: "button", "aria-label": V.listening ? "Stop listening" : "Start listening", html: MIC, onclick: () => (V.listening ? stopRec() : listen()) }) : null;
+      const cap = el("span", { class: "vcap", id: "vcap" }, helpFor(step));
+      const again = el("button", { class: "vlink", type: "button", onclick: async () => { stopRec(); await V.speak(lastSpoken || ""); listen(); } }, "Repeat");
+      bar.append(...[mic, cap, again].filter(Boolean));
+      composer.prepend(bar);
+    }
+    const caption = (t, cls) => { const c = $("#vcap"); if (c) { c.textContent = t; c.className = "vcap" + (cls ? " " + cls : ""); } };
+    function helpFor(s) {
+      if (!supported.stt) return "Your browser can't listen. Type your answer, Nexora will keep talking.";
+      return ({
+        text: "Tap the mic and say your answer",
+        textarea: "Talk as long as you like, then pause or say “done”",
+        choice: "Say one of the options, or “skip”",
+        multi: "Say the options you want, then “done”",
+        form: "Say each answer. I'll fill the boxes one by one. Say “done” to continue",
+        colors: "Say “use my logo colors”, “continue” or “skip”",
+        files: "Tap the upload box to add files, then say “continue” or “skip”",
+        review: "Check the box and tap Submit when everything looks right",
+      })[s.kind] || "";
+    }
+
+    /* ---------- listening ---------- */
+    function stopRec() {
+      clearTimeout(silenceT);
+      if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch {} }
+      V.listening = false;
+      composer.querySelector(".mic")?.classList.remove("live");
+    }
+    V.stopListening = stopRec;
+
+    function listen() {
+      if (!V.on || !supported.stt || !step || busy || step.kind === "review") return;
+      stopRec();
+      const my = ++gen;
+      const continuous = ["textarea", "multi", "form"].includes(step.kind);
+      const r = new SR();
+      r.lang = "en-US"; r.interimResults = true; r.continuous = continuous; r.maxAlternatives = 1;
+      buffer = "";
+      r.onstart = () => { V.listening = true; composer.querySelector(".mic")?.classList.add("live"); caption("Listening…", "live"); };
+      r.onresult = (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal) { noSpeech = 0; handleFinal(t.trim()); } else interim += t;
+        }
+        if (interim) caption("“" + (buffer ? buffer + " " : "") + interim.trim() + "”", "live");
+      };
+      r.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") { caption("Microphone blocked. Allow mic access in your browser, or just type.", "bad"); gen++; }
+        if (e.error === "no-speech") noSpeech++;
+      };
+      r.onend = () => {
+        V.listening = false; composer.querySelector(".mic")?.classList.remove("live");
+        if (step?.kind === "textarea" && buffer) return commitTextarea();
+        // hands-free: keep listening on the same question
+        if (my === gen && V.on && !busy && noSpeech < 3) setTimeout(() => my === gen && listen(), 250);
+        else if (noSpeech >= 3) caption("Tap the mic when you're ready to answer", "");
+      };
+      rec = r;
+      try { r.start(); } catch { /* already started */ }
+    }
+
+    /* ---------- understanding what was said ---------- */
+    const STOP = new Set(["the", "and", "a", "an", "my", "i", "to", "of", "or", "on", "for", "it", "is", "we", "our", "yes", "with", "want", "like", "would", "please"]);
+    const norm = (t) => String(t).toLowerCase().replace(/&/g, " and ").replace(/[’']/g, "").replace(/[^a-z0-9$+ ]+/g, " ").replace(/\s+/g, " ").trim();
+    const words = (t) => norm(t).split(" ").filter((w) => w.length > 1 && !STOP.has(w));
+    const isSkip = (t) => /^(skip|skip it|skip this|skip that|skip for now|no thanks|pass|nope|not now)\b/.test(norm(t));
+    const isDone = (t) => /\b(done|continue|that s it|thats it|that is it|next|finished|all set|im done|send it|go ahead|move on)\s*$/.test(norm(t));
+    const stripDone = (t) => t.replace(/[,.\s]*(i'?m done|done|continue|that'?s it|that is it|next|finished|all set|send it|go ahead|move on)[.!\s]*$/i, "").trim();
+    const isRepeat = (t) => /^(repeat|say that again|what|come again|repeat that|can you repeat)/.test(norm(t));
+    // How well a spoken phrase matches an option. A word that only appears in one
+    // option ("bilingual", "gallery", "ASAP") is enough on its own.
+    function score(t, label, all = []) {
+      const said = norm(t), lw = words(label);
+      if (!lw.length) return 0;
+      if (said.includes(norm(label))) return 1;
+      const hit = (w) => new RegExp("\\b" + w.replace(/[$+]/g, "\\$&") + (w.length > 4 ? "s?" : "") + "\\b").test(said) || (w.length > 5 && said.includes(w.slice(0, -1)));
+      const hits = lw.filter(hit);
+      let sc = hits.length / lw.length;
+      const unique = hits.filter((w) => w.length > 3 && all.filter((o) => words(o).includes(w)).length === 1);
+      if (unique.length) sc = Math.max(sc, 0.75);
+      return sc;
+    }
+    const spokenEmail = (t) => t.toLowerCase().replace(/\s+at\s+/g, "@").replace(/\s+(dot|period)\s+/g, ".").replace(/\bunderscore\b/g, "_").replace(/\b(dash|hyphen)\b/g, "-").replace(/\s+/g, "").replace(/\.$/, "");
+    const spokenUrl = (t) => t.toLowerCase().replace(/\s+(dot|period)\s+/g, ".").replace(/^(it'?s|its|the link is|my website is)\s+/, "").replace(/\s+/g, "").replace(/\.$/, "");
+    const DIGIT = { zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+    const spokenPhone = (t) => t.toLowerCase().replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/g, (w) => DIGIT[w]).replace(/[^\d+]/g, "");
+    const handle = (t) => t.replace(/^(it'?s|its|my \w+ is|it is)\s+/i, "").replace(/\s+/g, "").replace(/^@?/, "@").replace(/\.$/, "");
+
+    const click = (n) => n && n.click();
+    async function handleFinal(text) {
+      if (!text || !step || busy) return;
+      if (isRepeat(text)) { stopRec(); await V.speak(lastSpoken); return listen(); }
+      const kind = step.kind;
+      const skipBtn = composer.querySelector(".skip");
+
+      if (isSkip(text) && skipBtn) { caption("Skipping…"); return click(skipBtn); }
+
+      if (kind === "text") {
+        const inp = composer.querySelector(".inp");
+        let v = text.replace(/[.!]$/, "");
+        if (step.type === "url") v = spokenUrl(v);
+        if (step.id === "name") v = v.replace(/^(my name is|i am|i'm|this is|it's)\s+/i, "").replace(/\b\w/g, (c) => c.toUpperCase());
+        if (step.id === "business") v = v.replace(/^(it'?s called|my business is|the business is|it is|it's|we are|we're)\s+/i, "");
+        inp.value = v;
+        caption("“" + v + "”", "ok");
+        return setTimeout(() => !busy && click(composer.querySelector(".send")), 700);
+      }
+
+      if (kind === "textarea") {
+        const done = isDone(text);
+        buffer = (buffer + " " + (done ? stripDone(text) : text)).trim();
+        const ta = composer.querySelector(".ta");
+        ta.value = buffer.charAt(0).toUpperCase() + buffer.slice(1);
+        caption("“" + buffer + "”  · pause or say “done”", "live");
+        clearTimeout(silenceT);
+        if (done) return commitTextarea();
+        silenceT = setTimeout(commitTextarea, 3200);
+        return;
+      }
+
+      if (kind === "choice") {
+        const chips = [...composer.querySelectorAll(".chip")];
+        const labels = chips.map((c) => c.textContent.replace(/^\W+/, ""));
+        const best = chips.map((c, i) => ({ c, s: score(text, labels[i], labels) })).sort((a, b) => b.s - a.s)[0];
+        if (best && best.s >= 0.5) { caption("✓ " + best.c.textContent.trim(), "ok"); return click(best.c); }
+        const other = composer.querySelector(".inp");
+        if (other) { other.value = text.replace(/[.!]$/, ""); caption("“" + other.value + "”", "ok"); return setTimeout(() => !busy && click(composer.querySelector(".send")), 700); }
+        caption("I didn't catch that. Try one of the options on screen.", "bad");
+        return;
+      }
+
+      if (kind === "multi") {
+        const chips = [...composer.querySelectorAll(".chip")];
+        const picked = [];
+        const labels = chips.map((c) => c.textContent);
+        for (const c of chips) if (score(text, c.textContent, labels) >= 0.6 && c.getAttribute("aria-pressed") !== "true") { click(c); picked.push(c.textContent); }
+        if (picked.length) caption("✓ " + picked.join(", ") + (isDone(text) ? "" : "  · say more, or “done”"), "ok");
+        if (isDone(text)) {
+          const any = composer.querySelector('.chip[aria-pressed="true"]');
+          if (any || step.optional) return click(composer.querySelector(".send"));
+          caption("Pick at least one first", "bad");
+        } else if (!picked.length) caption("Say an option you see, or “done”", "bad");
+        return;
+      }
+
+      if (kind === "form") {
+        const fields = [...composer.querySelectorAll(".form-grid label")].map((l) => ({ label: l.querySelector("span").textContent.toLowerCase(), input: l.querySelector("input,textarea") }));
+        const done = isDone(text);
+        let said = done ? stripDone(text) : text;
+        if (said) {
+          // chips (e.g. "best way to reach me is text")
+          const chip = [...composer.querySelectorAll(".chip-set .chip")].find((c) => score(said, c.textContent) >= 0.75 && said.split(" ").length <= 8);
+          // named field ("my instagram is …")
+          const named = fields.find((f) => { const key = f.label.split(/[ /]/)[0]; return key.length > 2 && norm(said).includes(norm(key)); });
+          let target = named || fields.find((f) => !f.input.value.trim());
+          if (chip && (!target || /\b(text|call|email|dm|mobile|appointment|instagram|tiktok|google|friend|facebook)\b/.test(norm(said)) && !named)) {
+            if (chip.getAttribute("aria-pressed") !== "true") click(chip);
+            caption("✓ " + chip.textContent, "ok");
+          } else if (target) {
+            let v = said.replace(/[.!]$/, "");
+            if (named) v = v.replace(new RegExp(".*?" + named.label.split(/[ /]/)[0] + "\\s*(is|:)?\\s*", "i"), "") || v;
+            const type = target.input.type;
+            if (type === "email") v = spokenEmail(v);
+            else if (type === "tel") v = spokenPhone(v);
+            else if (/instagram|tiktok/.test(target.label)) v = handle(v);
+            target.input.value = v;
+            caption(`✓ ${target.label}: ${v}`, "ok");
+            const next = fields.find((f) => !f.input.value.trim());
+            if (next && !done) { stopRec(); await V.speak(`Got it. Next, ${next.label.replace(/\(.*?\)/g, "")}.`); listen(); }
+          }
+        }
+        if (done || (fields.every((f) => f.input.value.trim()) && !composer.querySelector(".chip-set"))) {
+          return setTimeout(() => !busy && click(composer.querySelector(".actions .btn")), 400);
+        }
+        return;
+      }
+
+      if (kind === "colors") {
+        if (/logo/.test(norm(text))) { const cb = composer.querySelector(".check input"); if (cb && !cb.checked) cb.click(); caption("✓ Match my logo colors", "ok"); }
+        if (isDone(text) || /logo/.test(norm(text))) return setTimeout(() => !busy && click(composer.querySelector(".actions .btn")), 500);
+        caption("Say “use my logo colors”, “continue” or “skip”", "");
+        return;
+      }
+
+      if (kind === "files") {
+        if (isDone(text)) return click(composer.querySelector(".actions .btn"));
+        if (/upload|add|photo|picture|file|logo/.test(norm(text))) { caption("Tap the upload box to pick files from your phone", ""); return; }
+        const link = composer.querySelector(".row .inp");
+        if (link && /\bdot\b|\.com|drive|dropbox|icloud/.test(norm(text))) { link.value = spokenUrl(text); caption("✓ Link added", "ok"); }
+      }
+    }
+    function commitTextarea() {
+      clearTimeout(silenceT);
+      if (busy || step?.kind !== "textarea") return;
+      const ta = composer.querySelector(".ta");
+      if (ta && ta.value.trim()) { stopRec(); click(composer.querySelector(".send")); }
+    }
+
+    /* ---------- called after every question renders ---------- */
+    V.attach = (s) => {
+      step = s; noSpeech = 0;
+      renderBar();
+      if (V.on && s.kind === "files") V.speak("Tap the upload box to add your files. Say continue when you're done, or skip.").then(listen);
+      else if (V.on && s.kind === "review") V.speak("Check the box, then tap submit when everything looks right.");
+      else if (V.on) listen();
+    };
+
+    V.test = handleFinal; // lets the automated test feed transcripts
+    // Remember the choice for returning visitors (they still need one tap for audio permission)
+    try { if (localStorage.getItem("nexora-voice") === "1") document.body.classList.add("voice-pref"); } catch {}
+    return V;
+  })();
+  window.__nexoraVoice = Voice;
+  $("#voiceToggle")?.addEventListener("click", () => Voice.enable(!Voice.on));
+  if (!Voice.supported.tts) $("#voiceToggle")?.remove();
+
   /* ---------------- Boot ---------------- */
   async function boot() {
     stream.append(el("div", { class: "hero-msg" },
       el("div", { class: "orb", style: "--s:92px" }, el("i")),
       el("h1", { html: 'Hey, I am <span class="serif coral">Nexora.</span>' }),
-      el("p", {}, "About 10 minutes · Free custom demo in 24–48 hours")));
+      el("p", {}, "About 10 minutes · Free custom demo in 24–48 hours"),
+      Voice.supported.tts ? el("div", { class: "voice-cta" },
+        el("button", { class: "btn talk", type: "button", onclick: () => Voice.enable(true) }, el("span", { class: "mic-ic", html: MIC }), "Talk to Nexora"),
+        el("small", {}, Voice.supported.stt ? "Nexora reads each question out loud and listens to your answers. Or just type below." : "Nexora will read each question out loud. Type your answers below.")) : null));
     refreshNotes();
     if (resumed) {
       await say([`Welcome back${S.a.name ? ", " + first(S.a.name) : ""}! 👋 I kept your notes. Let's pick up where we left off.`]);

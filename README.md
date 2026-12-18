@@ -4,6 +4,7 @@ A cinematic landing page plus an AI chat assistant ("Hey, I am Nexora") that int
 
 - `/` – launch-video style landing (problem → "We just made it easy" → meet Nexora → how it works → what you get → proof → CTA)
 - `/start` – the Nexora intake chat with live notes, brief-strength score, uploads, review and submit
+- **Voice mode**: tap "Talk to Nexora" (or the Voice button) and Nexora reads every question out loud, listens to the answer, fills it in and moves to the next step. Say "skip", "done", "repeat", or an option's name. It uses the browser's built-in speech, so there's no extra cost. Listening works in Chrome, Edge and Safari. In Firefox Nexora still talks, and the client types.
 - Client gets a confirmation email; you get the brief (summary, angles, gaps to dig up, client details, files, build prompt) plus `.md` and `.json` attachments
 
 ## Deploy on Vercel
